@@ -1,0 +1,212 @@
+{
+  "name": "POEM",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "error",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -704,
+        -128
+      ],
+      "id": "040cef02-f4af-4ac2-a5ae-c4b612818653",
+      "name": "Webhook",
+      "webhookId": "0850be73-91f6-4cd9-b1aa-3a341953bd13"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "write me a poem",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -496,
+        -128
+      ],
+      "id": "bd49e5f3-7d2c-46d5-955e-2070dbfcee9a",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "sendTo": "equiajazel@gmail.com",
+        "subject": "Poem:",
+        "emailType": "text",
+        "message": "=Here is your poem for the day: {{ $json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        144,
+        -192
+      ],
+      "id": "842cab56-1196-414d-888f-167f905a862f",
+      "name": "Send a message",
+      "webhookId": "41498ea7-c42f-47fc-b6d6-6994fb90d7e6",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3Buvzn4Eb7hszeVs",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7a1b6a26-302d-4d5d-9720-c2a3c568e4a2",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -144,
+        -128
+      ],
+      "id": "c19bdee3-6c46-4e11-ac30-cb0aaf88dda1",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "equiajazel@gmail.com",
+        "subject": "ERROR Workflow",
+        "emailType": "text",
+        "message": "Please check your workflow it has an error.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        144,
+        0
+      ],
+      "id": "942b9446-cb33-45bf-9783-d04d11d126e5",
+      "name": "Send a message1",
+      "webhookId": "afe50ce5-d4cf-4880-9d90-49b71512fda3",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3Buvzn4Eb7hszeVs",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        -496,
+        48
+      ],
+      "id": "440eca00-4ce6-4786-83a2-04850e1e4d6b",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "S61ShWG66AsdHuYE",
+          "name": "OpenAI account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "LQCzCfAf4JwxKgy4",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "c48154a8-08bc-4b0a-a45f-a241edb75faf",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f2fd95f0ec47ff9f588d587e8824440d9550cf218652cc002d707373a983be34"
+  },
+  "nodeGroups": [],
+  "id": "l6q6RqjDwvP03eDz",
+  "tags": []
+}

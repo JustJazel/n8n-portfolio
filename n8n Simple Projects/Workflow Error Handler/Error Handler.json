@@ -1,0 +1,67 @@
+{
+  "name": "Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9d884dab-0d88-4967-9620-fba59ff31f83",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "sendTo": "equiajazel@gmail.com",
+        "subject": "WORKFLOW FAILED",
+        "emailType": "text",
+        "message": "check your poem workflow",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "bfe5ac4c-4efa-46a4-9904-06b9ce99021e",
+      "name": "Send a message",
+      "webhookId": "907bdafe-2bd2-4f0c-8bdc-f052a2ab1835",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3Buvzn4Eb7hszeVs",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3c95602e-48ad-410f-953c-3aee1a28a074",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f2fd95f0ec47ff9f588d587e8824440d9550cf218652cc002d707373a983be34"
+  },
+  "nodeGroups": [],
+  "id": "LQCzCfAf4JwxKgy4",
+  "tags": []
+}

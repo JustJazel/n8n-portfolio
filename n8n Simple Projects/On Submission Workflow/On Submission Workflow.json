@@ -1,0 +1,157 @@
+{
+  "name": "On Submission Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Request",
+        "formDescription": "Sends Requests",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "name",
+              "placeholder": "name"
+            },
+            {
+              "fieldLabel": "email",
+              "fieldType": "email",
+              "placeholder": "email"
+            },
+            {
+              "fieldLabel": "request",
+              "fieldType": "textarea",
+              "placeholder": "request"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        -480,
+        -16
+      ],
+      "id": "c1b36057-e414-4b7a-8f89-9f8bb564dd26",
+      "name": "On form submission",
+      "webhookId": "1673ec3a-673e-4c65-b57c-968de17174ab"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1nKg7myGPiciZ-fdDNAYh_P_J7CDZ38e0c0TjO8WjfAg",
+          "mode": "list",
+          "cachedResultName": "n8n on submissions",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1nKg7myGPiciZ-fdDNAYh_P_J7CDZ38e0c0TjO8WjfAg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "n8n sheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1nKg7myGPiciZ-fdDNAYh_P_J7CDZ38e0c0TjO8WjfAg/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $json.name }}",
+            "email": "={{ $json.email }}",
+            "request": "={{ $json.request }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "request",
+              "displayName": "request",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -240,
+        -16
+      ],
+      "id": "816a2d6a-6c50-4791-80fe-3c6f00a8899c",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "200Gc4QZ0xozfgX3",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## This workflow has 3 fields: name, email, and request.\n\n Once a user enters their details it automatically lists inside the sheet\n",
+        "width": 352
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -496,
+        -208
+      ],
+      "typeVersion": 1,
+      "id": "d98b5754-2161-4e8e-8a18-b6b608cb4625",
+      "name": "Sticky Note"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e904d8cd-293f-4ecc-8248-9a9b62463a7b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f2fd95f0ec47ff9f588d587e8824440d9550cf218652cc002d707373a983be34"
+  },
+  "nodeGroups": [],
+  "id": "bkPJtA7Ud1xB3e42",
+  "tags": []
+}

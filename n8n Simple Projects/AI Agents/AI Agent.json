@@ -1,0 +1,153 @@
+{
+  "name": "AI Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "##  AI Agent\n\nThis is an AI agent where you can talk to and has a simple memory of 10. Dating back 10 exchanges.",
+        "height": 128,
+        "width": 368,
+        "color": "#353C5F"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -592,
+        -400
+      ],
+      "typeVersion": 1,
+      "id": "5dcebc37-d6d5-48ce-8c65-8069a1c132bf",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        -464,
+        -48
+      ],
+      "id": "2ead49d3-f7ec-4cdd-82a2-355a5c787621",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "options": {
+          "maxTokens": 50
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -624,
+        -64
+      ],
+      "id": "29e96e78-7cd1-4edd-917f-8030ff2dda1d",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "geIM5X2kt5eK68af",
+          "name": "OpenRouter 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -352,
+        -256
+      ],
+      "id": "bce3b089-a8d4-4eda-bcae-19660ff204de",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -720,
+        -272
+      ],
+      "id": "16aca8d3-b47b-4d9b-b663-3322730617cb",
+      "name": "When chat message received",
+      "webhookId": "5bc778ab-135d-4788-8d61-4c79fb5f4528"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        -320,
+        -32
+      ],
+      "id": "f5349a35-53f5-4a71-84a9-6472297b6e8e",
+      "name": "Calculator"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "df396211-d131-4447-84e5-073afc549143",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f2fd95f0ec47ff9f588d587e8824440d9550cf218652cc002d707373a983be34"
+  },
+  "nodeGroups": [],
+  "id": "FoaZK47rBNCJBMku",
+  "tags": []
+}

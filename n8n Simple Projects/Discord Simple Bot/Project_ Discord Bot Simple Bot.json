@@ -1,0 +1,177 @@
+{
+  "name": "Project: Discord Bot Simple Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -112,
+        -32
+      ],
+      "id": "9db4eb83-ed2a-4be6-85a5-b7191ca5518c",
+      "name": "When chat message received",
+      "webhookId": "a207b3ce-1a61-4f31-a999-a1949b996353"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('When chat message received').item.json.chatInput }}",
+        "options": {
+          "systemMessage": "You are a Discord bot and you are tasked with sending friendly messages to all users. Be friendly and welcoming."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        304,
+        -32
+      ],
+      "id": "1550dd0f-d135-4783-aa0e-fb7154e9bacd",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "guildId": {
+          "__rl": true,
+          "value": "={{ $('Edit Fields').item.json.serverID }}",
+          "mode": "id"
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Edit Fields').item.json.channelID }}",
+          "mode": "id"
+        },
+        "content": "={{ $json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        640,
+        -32
+      ],
+      "id": "bc1c3501-ba91-4ac2-bd0c-2aa7b0c9962e",
+      "name": "Send a message",
+      "webhookId": "e51de49b-f4dd-4326-a22e-c46e0631c9f5",
+      "credentials": {
+        "discordOAuth2Api": {
+          "id": "iTyvPVsFUNAJS28l",
+          "name": "Discord account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fb9c3d94-3d1c-4f9f-b512-3650c0bd1739",
+              "name": "serverID",
+              "value": "1385301096515371069",
+              "type": "string"
+            },
+            {
+              "id": "9b13266a-2812-427a-b099-eb66db5697d7",
+              "name": "channelID",
+              "value": "1517148426268180561",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        96,
+        -32
+      ],
+      "id": "2a1ed8b2-6450-4120-a08d-245404164c7e",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        128
+      ],
+      "id": "1c707db4-ce5f-4e35-8acf-c26d24e63223",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "GQsy5zikSnjOk9Zy",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "da4310b5-a8f6-4ed9-8c8d-679fdd9dfe36",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f2fd95f0ec47ff9f588d587e8824440d9550cf218652cc002d707373a983be34"
+  },
+  "nodeGroups": [],
+  "id": "dJNFZ0jDberTz7bU",
+  "tags": []
+}
