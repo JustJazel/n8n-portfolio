@@ -1,0 +1,894 @@
+{
+  "name": "VAPI AI Receptionist - Property Management",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vapi-property-agent",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook1",
+      "name": "VAPI Tool Call",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -176,
+        416
+      ],
+      "webhookId": "c726979e-f1ee-4c61-b366-9887f62f9358"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.message.toolCalls[0].function.name }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "check_availability"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "check_availability"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.message.toolCalls[0].function.name }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "book_viewing"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "book_viewing"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.message.toolCalls[0].function.name }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "cancel_booking"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              },
+              "renameOutput": true,
+              "outputKey": "cancel_booking"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "unknown"
+        }
+      },
+      "id": "switch1",
+      "name": "Route Tool Call",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        48,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const toolCall = $input.first().json.body.message.toolCalls[0];\nconst args = toolCall.function.arguments || {};\nreturn [{\n  json: {\n    toolCallId: toolCall.id,\n    suburb: args.suburb || '',\n    bedrooms: args.bedrooms || null,\n    propertyName: args.propertyName || ''\n  }\n}];"
+      },
+      "id": "code1",
+      "name": "Prepare Availability Search",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "mode": "id",
+          "value": "1bV9OsA-pGJLGCFFp3yrQ4kIzr_BN9MDk2E9bfpcRktE"
+        },
+        "sheetName": {
+          "mode": "name",
+          "value": "Listings"
+        },
+        "options": {}
+      },
+      "id": "sheets1",
+      "name": "Get Listings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        128
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Rz9aRZ19CW3vOvfW",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function levenshtein(a, b) {\n  const m = a.length, n = b.length;\n  const dp = Array.from({length: m + 1}, () => new Array(n + 1).fill(0));\n  for (let i = 0; i <= m; i++) dp[i][0] = i;\n  for (let j = 0; j <= n; j++) dp[0][j] = j;\n  for (let i = 1; i <= m; i++) {\n    for (let j = 1; j <= n; j++) {\n      dp[i][j] = a[i-1] === b[j-1]\n        ? dp[i-1][j-1]\n        : 1 + Math.min(dp[i-1][j-1], dp[i-1][j], dp[i][j-1]);\n    }\n  }\n  return dp[m][n];\n}\n\nfunction suburbMatches(rowSuburb, searchSuburb) {\n  if (!searchSuburb) return true;\n  const a = String(rowSuburb || '').toLowerCase().trim();\n  const b = String(searchSuburb).toLowerCase().trim();\n  if (!a) return false;\n  if (a.includes(b) || b.includes(a)) return true;\n  // Tolerate minor spelling/mishearing differences (e.g. \"Surrey Hills\" vs \"Surry Hills\")\n  const maxLen = Math.max(a.length, b.length);\n  const distance = levenshtein(a, b);\n  const threshold = maxLen <= 6 ? 1 : 2;\n  return distance <= threshold;\n}\n\nconst search = $('Prepare Availability Search').first().json;\nconst rows = $input.all().map(i => i.json);\n\nconst matches = rows.filter(row => {\n  const statusOk = String(row.Status || '').toLowerCase() === 'available';\n  const suburbOk = suburbMatches(row.Suburb, search.suburb);\n  const bedroomsOk = !search.bedrooms || Number(row.Bedrooms) === Number(search.bedrooms);\n  return statusOk && suburbOk && bedroomsOk;\n});\n\nlet resultText;\nif (matches.length === 0) {\n  resultText = \"I couldn't find any available properties matching that. Would you like me to check a different suburb or number of bedrooms?\";\n} else {\n  const list = matches.slice(0, 3).map(m => `${m['Property ID'] || m.PropertyID || ''} at ${m.Address}, ${m.Bedrooms} bedrooms, $${m.Rent} per week`).join('; ');\n  resultText = `I found ${matches.length} available propert${matches.length === 1 ? 'y' : 'ies'}: ${list}. Would you like to book a viewing for one of these?`;\n}\n\nreturn [{\n  json: {\n    results: [\n      { toolCallId: search.toolCallId, result: resultText }\n    ]\n  }\n}];"
+      },
+      "id": "code2",
+      "name": "Filter and Build Availability Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "respond1",
+      "name": "Respond - Availability",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        944,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const toolCall = $input.first().json.body.message.toolCalls[0];\nconst args = toolCall.function.arguments || {};\n\nfunction normalizeEmail(raw) {\n  if (!raw) return '';\n  let e = String(raw).trim().toLowerCase();\n  // Replace spoken words with symbols (handles \"jazel at gmail dot com\")\n  e = e.replace(/\\s*\\bat\\b\\s*/g, '@');\n  e = e.replace(/\\s*\\bdot\\b\\s*/g, '.');\n  // Remove any remaining spaces (handles \"jazel@ gmail . com\")\n  e = e.replace(/\\s+/g, '');\n  return e;\n}\n\nreturn [{\n  json: {\n    toolCallId: toolCall.id,\n    propertyId: args.propertyId || '',\n    address: args.address || '',\n    callerName: args.callerName || args.name || 'the caller',\n    callerEmail: normalizeEmail(args.callerEmail || args.email || ''),\n    callerPhone: args.callerPhone || args.phone || '',\n    viewingStart: args.viewingDateTime || args.dateTime || ''\n  }\n}];"
+      },
+      "id": "code3",
+      "name": "Prepare Booking Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "mode": "id",
+          "value": "1bV9OsA-pGJLGCFFp3yrQ4kIzr_BN9MDk2E9bfpcRktE"
+        },
+        "sheetName": {
+          "mode": "name",
+          "value": "Listings"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Property ID"
+          ],
+          "value": {
+            "Property ID": "={{ $json.propertyId }}",
+            "Status": "Booked"
+          }
+        },
+        "options": {}
+      },
+      "id": "sheets2",
+      "name": "Mark Listing Booked",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Rz9aRZ19CW3vOvfW",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "mode": "list",
+          "value": "primary",
+          "cachedResultName": "primary"
+        },
+        "start": "={{ $('Prepare Booking Details').first().json.viewingStart }}",
+        "end": "={{ $('Prepare Booking Details').first().json.viewingStart ? DateTime.fromISO($('Prepare Booking Details').first().json.viewingStart).plus({hours:1}).toISO() : '' }}",
+        "additionalFields": {
+          "attendees": "={{ [ $('Prepare Booking Details').first().json.callerEmail ] }}",
+          "description": "=Viewing for {{ $('Prepare Booking Details').first().json.callerName }} ({{ $('Prepare Booking Details').first().json.callerPhone }})",
+          "summary": "=Property Viewing - {{ $('Prepare Booking Details').first().json.address }}"
+        }
+      },
+      "id": "calendar1",
+      "name": "Create Viewing Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        320
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "ibBtTjJIsVVcOvMG",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Prepare Booking Details').first().json.callerEmail }}",
+        "subject": "=Your Property Viewing is Confirmed - {{ $('Prepare Booking Details').first().json.address }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Prepare Booking Details').first().json.callerName }},\n\nYour viewing for {{ $('Prepare Booking Details').first().json.address }} is confirmed for {{ $('Prepare Booking Details').first().json.viewingStart }}.\n\nWe look forward to seeing you there.\n\nThanks!",
+        "options": {}
+      },
+      "id": "gmail1",
+      "name": "Send Confirmation Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1168,
+        320
+      ],
+      "webhookId": "35fdfc9d-5e46-47b5-bade-b8e4b2b17b26",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "aasQIdPlN9R6Un2K",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const booking = $('Prepare Booking Details').first().json;\nconst resultText = `You're all booked in for a viewing at ${booking.address} on ${booking.viewingStart}. A confirmation email is on its way to you.`;\nreturn [{\n  json: {\n    results: [\n      { toolCallId: booking.toolCallId, result: resultText }\n    ]\n  }\n}];"
+      },
+      "id": "code4",
+      "name": "Build Booking Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "respond2",
+      "name": "Respond - Booking",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1616,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const toolCall = $input.first().json.body.message.toolCalls[0];\nreturn [{\n  json: {\n    results: [\n      { toolCallId: toolCall.id, result: \"Sorry, I wasn't able to process that request. Could you rephrase?\" }\n    ]\n  }\n}];"
+      },
+      "id": "code5",
+      "name": "Build Unknown Function Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "respond3",
+      "name": "Respond - Unknown",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        512,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "mode": "id",
+          "value": "1bV9OsA-pGJLGCFFp3yrQ4kIzr_BN9MDk2E9bfpcRktE"
+        },
+        "sheetName": {
+          "mode": "name",
+          "value": "Bookings"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Booking ID": "={{ $('Prepare Booking Details').first().json.toolCallId }}",
+            "Property ID": "={{ $('Prepare Booking Details').first().json.propertyId }}",
+            "Address": "={{ $('Prepare Booking Details').first().json.address }}",
+            "Caller Name": "={{ $('Prepare Booking Details').first().json.callerName }}",
+            "Caller Email": "={{ $('Prepare Booking Details').first().json.callerEmail }}",
+            "Caller Phone": "={{ $('Prepare Booking Details').first().json.callerPhone }}",
+            "Viewing Time": "={{ $('Prepare Booking Details').first().json.viewingStart }}",
+            "Booked At": "={{ $now.toISO() }}",
+            "Calendar Event ID": "={{ $('Create Viewing Event').first().json.id }}"
+          },
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Booking ID",
+              "id": "Booking ID",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Property ID",
+              "id": "Property ID",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Address",
+              "id": "Address",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Caller Name",
+              "id": "Caller Name",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Caller Email",
+              "id": "Caller Email",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Caller Phone",
+              "id": "Caller Phone",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Viewing Time",
+              "id": "Viewing Time",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Booked At",
+              "id": "Booked At",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Calendar Event ID",
+              "id": "Calendar Event ID",
+              "required": false,
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1bf979e7-37fa-4507-afbf-ce0611f2a3b1",
+      "name": "Log Booking",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        944,
+        320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Rz9aRZ19CW3vOvfW",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const toolCall = $input.first().json.body.message.toolCalls[0];\nconst args = toolCall.function.arguments || {};\nreturn [{\n  json: {\n    toolCallId: toolCall.id,\n    propertyId: args.propertyId || ''\n  }\n}];"
+      },
+      "id": "5283d3ea-07bb-4c52-9972-206489dcac22",
+      "name": "Prepare Cancel Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "mode": "id",
+          "value": "1bV9OsA-pGJLGCFFp3yrQ4kIzr_BN9MDk2E9bfpcRktE"
+        },
+        "sheetName": {
+          "mode": "name",
+          "value": "Bookings"
+        },
+        "options": {}
+      },
+      "id": "7820b004-66b1-42f1-a00a-49f42f6cf872",
+      "name": "Lookup Booking",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        624
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Rz9aRZ19CW3vOvfW",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cancel = $('Prepare Cancel Details').first().json;\nconst rows = $input.all().map(i => i.json);\nconst matches = rows.filter(r => String(r['Property ID'] || '').toLowerCase() === String(cancel.propertyId).toLowerCase());\n\nif (matches.length === 0) {\n  return [{ json: { toolCallId: cancel.toolCallId, propertyId: cancel.propertyId, found: false } }];\n}\n\nmatches.sort((a, b) => new Date(b['Booked At']) - new Date(a['Booked At']));\nconst row = matches[0];\n\nreturn [{\n  json: {\n    toolCallId: cancel.toolCallId,\n    propertyId: cancel.propertyId,\n    address: row.Address,\n    callerName: row['Caller Name'],\n    callerEmail: row['Caller Email'],\n    viewingTime: row['Viewing Time'],\n    eventId: row['Calendar Event ID'] || '',\n    found: true\n  }\n}];"
+      },
+      "id": "03c6ee42-320c-46c6-a60d-3cd2bfa7c993",
+      "name": "Find Booking Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.found }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": "",
+              "id": "condition-1785479438195-cdd3f8z3o"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "5e292e2c-bc5b-4aa0-a7e0-ccb7e11468bc",
+      "name": "Booking Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        944,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "mode": "id",
+          "value": "1bV9OsA-pGJLGCFFp3yrQ4kIzr_BN9MDk2E9bfpcRktE"
+        },
+        "sheetName": {
+          "mode": "name",
+          "value": "Listings"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Property ID"
+          ],
+          "value": {
+            "Property ID": "={{ $('Find Booking Row').first().json.propertyId }}",
+            "Status": "Available"
+          }
+        },
+        "options": {}
+      },
+      "id": "bff7952d-100c-4ba2-98b3-5b25805be95c",
+      "name": "Mark Listing Available",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1168,
+        528
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Rz9aRZ19CW3vOvfW",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "calendar": {
+          "cachedResultName": "primary",
+          "mode": "list",
+          "value": "primary"
+        },
+        "eventId": "={{ $('Find Booking Row').first().json.eventId }}",
+        "options": {}
+      },
+      "id": "659102e8-2fc7-449d-8862-e78583b6fb12",
+      "name": "Delete Calendar Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1392,
+        528
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "ibBtTjJIsVVcOvMG",
+          "name": "Google Calendar account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const info = $('Find Booking Row').first().json;\nlet resultText;\nif (!info.found) {\n  resultText = \"I couldn't find an active booking for that property. Could you confirm the property ID or address?\";\n} else {\n  resultText = `Your viewing for ${info.address} has been cancelled, and the property is available again. Let me know if you'd like to book a different viewing.`;\n}\nreturn [{ json: { results: [ { toolCallId: info.toolCallId, result: resultText } ] } }];"
+      },
+      "id": "bb05d0f3-a2c6-433c-b372-228a543e7407",
+      "name": "Build Cancel Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1632,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "f9378287-d35e-4246-ab7c-25e21f121b8a",
+      "name": "Respond - Cancel",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1840,
+        640
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "VAPI Tool Call": {
+      "main": [
+        [
+          {
+            "node": "Route Tool Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Tool Call": {
+      "main": [
+        [
+          {
+            "node": "Prepare Availability Search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Booking Details",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Cancel Details",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Unknown Function Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Availability Search": {
+      "main": [
+        [
+          {
+            "node": "Get Listings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Listings": {
+      "main": [
+        [
+          {
+            "node": "Filter and Build Availability Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter and Build Availability Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond - Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Booking Details": {
+      "main": [
+        [
+          {
+            "node": "Mark Listing Booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Confirmation Email": {
+      "main": [
+        [
+          {
+            "node": "Build Booking Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Booking Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond - Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Unknown Function Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond - Unknown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Listing Booked": {
+      "main": [
+        [
+          {
+            "node": "Create Viewing Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Viewing Event": {
+      "main": [
+        [
+          {
+            "node": "Log Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Booking": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Cancel Details": {
+      "main": [
+        [
+          {
+            "node": "Lookup Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Booking": {
+      "main": [
+        [
+          {
+            "node": "Find Booking Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Booking Row": {
+      "main": [
+        [
+          {
+            "node": "Booking Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booking Found?": {
+      "main": [
+        [
+          {
+            "node": "Mark Listing Available",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Cancel Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Listing Available": {
+      "main": [
+        [
+          {
+            "node": "Delete Calendar Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Calendar Event": {
+      "main": [
+        [
+          {
+            "node": "Build Cancel Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Cancel Reply": {
+      "main": [
+        [
+          {
+            "node": "Respond - Cancel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "versionId": "ada56938-b3c1-4e31-b64a-95447b699aaf",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e1bb8980eeab341649c06d601872ad408370b9b4e000d1bf1c1540df34b63dec"
+  },
+  "nodeGroups": [],
+  "id": "GJ8S3h2dwfKvgQnK",
+  "tags": []
+}
