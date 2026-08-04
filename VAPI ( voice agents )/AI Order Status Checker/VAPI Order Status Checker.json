@@ -1,0 +1,250 @@
+{
+  "name": "VAPI Order Status Checker",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vapi-order-status",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook1",
+      "name": "VAPI Order Tool Call",
+      "position": [
+        -208,
+        304
+      ],
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "webhookId": "227f6561-8c07-4bde-bc83-ec41c035e13a"
+    },
+    {
+      "parameters": {
+        "jsCode": "const toolCall = $input.first().json.body.message.toolCalls[0];\nconst args = toolCall.function.arguments || {};\nreturn [{\n  json: {\n    toolCallId: toolCall.id,\n    orderNumber: args.orderNumber || ''\n  }\n}];"
+      },
+      "id": "code1",
+      "name": "Prepare Order Lookup",
+      "position": [
+        48,
+        304
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "mode": "id",
+          "value": "1DrPmfWySO8NODKm4j9kyv8TIo9pVrfxOeY5gkMQoV2g"
+        },
+        "sheetName": {
+          "cachedResultName": "Untitled",
+          "mode": "id",
+          "value": "1983293307"
+        },
+        "options": {}
+      },
+      "id": "sheets1",
+      "name": "Get Orders",
+      "position": [
+        288,
+        304
+      ],
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Rz9aRZ19CW3vOvfW",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function levenshtein(a, b) {\n  const m = a.length, n = b.length;\n  const dp = Array.from({length: m + 1}, () => new Array(n + 1).fill(0));\n  for (let i = 0; i <= m; i++) dp[i][0] = i;\n  for (let j = 0; j <= n; j++) dp[0][j] = j;\n  for (let i = 1; i <= m; i++) {\n    for (let j = 1; j <= n; j++) {\n      dp[i][j] = a[i-1] === b[j-1]\n        ? dp[i-1][j-1]\n        : 1 + Math.min(dp[i-1][j-1], dp[i-1][j], dp[i][j-1]);\n    }\n  }\n  return dp[m][n];\n}\n\nfunction normalize(s) {\n  return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');\n}\n\nconst lookup = $('Prepare Order Lookup').first().json;\nconst rows = $input.all().map(i => i.json);\nlet target = normalize(lookup.orderNumber);\n\n// Safety net: if the caller only gave digits (no \"ORD\" prefix), try prefixing it ourselves\nif (target && /^[0-9]+$/.test(target)) {\n  target = 'ord' + target;\n}\n\nlet match = rows.find(r => normalize(r['Order Number']) === target);\n\nif (!match && target) {\n  let best = null;\n  let bestDist = Infinity;\n  for (const r of rows) {\n    const candidate = normalize(r['Order Number']);\n    const dist = levenshtein(candidate, target);\n    if (dist < bestDist) {\n      bestDist = dist;\n      best = r;\n    }\n  }\n  if (best && bestDist <= 2) match = best;\n}\n\nlet resultText;\nif (!match) {\n  resultText = `I couldn't find an order matching ${lookup.orderNumber || 'that number'}. Could you double check the order number for me?`;\n} else {\n  const parts = [`Order ${match['Order Number']} is currently ${match['Status']}.`];\n  if (match['Estimated Delivery']) {\n    parts.push(`Estimated delivery is ${match['Estimated Delivery']}.`);\n  }\n  if (match['Notes']) {\n    parts.push(match['Notes']);\n  }\n  resultText = parts.join(' ');\n}\n\nreturn [{\n  json: {\n    results: [\n      { toolCallId: lookup.toolCallId, result: resultText }\n    ],\n    orderFound: !!match,\n    orderNumber: match ? match['Order Number'] : '',\n    status: match ? match['Status'] : '',\n    estimatedDelivery: match ? match['Estimated Delivery'] : '',\n    notes: match ? match['Notes'] : '',\n    customerEmail: match ? match['Email'] : ''\n  }\n}];"
+      },
+      "id": "code2",
+      "name": "Find Order and Build Reply",
+      "position": [
+        528,
+        304
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "respond1",
+      "name": "Respond - Order Status",
+      "position": [
+        768,
+        304
+      ],
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.orderFound }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": "",
+              "id": "condition-1785816369516-k7f2bhu3d"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {}
+      },
+      "id": "1faad9c2-10cd-4cb4-8d00-ed771a4a5894",
+      "name": "Order Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const o = $json;\nconst status = String(o.status || '').toLowerCase().trim();\n\nlet subject = '';\nlet body = '';\n\nif (status === 'shipped') {\n  subject = `Your order ${o.orderNumber} has shipped!`;\n  body = `Hi,\\n\\nGood news - your order ${o.orderNumber} has shipped.\\n\\nEstimated delivery: ${o.estimatedDelivery || 'to be confirmed'}.\\n\\nThanks for your order!`;\n} else if (status === 'processing') {\n  subject = `Your order ${o.orderNumber} is being processed`;\n  body = `Hi,\\n\\nYour order ${o.orderNumber} is currently being processed.\\n\\n${o.notes ? o.notes + '\\n\\n' : ''}Estimated delivery: ${o.estimatedDelivery || 'to be confirmed'}.\\n\\nThanks for your patience!`;\n} else if (status === 'delivered') {\n  subject = `Thank you for your order ${o.orderNumber}!`;\n  body = `Hi,\\n\\nThank you for your order ${o.orderNumber}! We hope you're happy with it.`;\n} else if (status === 'out for delivery') {\n  subject = `Your order ${o.orderNumber} is out for delivery`;\n  body = `Hi,\\n\\nYour order ${o.orderNumber} is out for delivery.\\n\\nEstimated delivery: ${o.estimatedDelivery || 'today'}.\\n\\n${o.notes ? o.notes : ''}`;\n} else if (status === 'cancelled' || status === 'canceled') {\n  subject = `Your order ${o.orderNumber} has been cancelled`;\n  body = `Hi,\\n\\nYour order ${o.orderNumber} has been cancelled. No worries at all - you're welcome to reorder anytime.`;\n} else if (status === 'delayed') {\n  subject = `Update on your order ${o.orderNumber}`;\n  body = `Hi,\\n\\nWe're sorry, but your order ${o.orderNumber} has been delayed.\\n\\n${o.notes ? o.notes + '\\n\\n' : ''}We apologize for the inconvenience and appreciate your patience.`;\n} else {\n  // Status not covered by a template - skip sending an email\n  return [];\n}\n\nreturn [{\n  json: {\n    to: o.customerEmail,\n    subject,\n    body,\n    orderNumber: o.orderNumber\n  }\n}];"
+      },
+      "id": "78a03eac-fc0c-4b32-abd9-c20e71c56747",
+      "name": "Build Status Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "dad0b4f8-0b92-483c-9016-287137e287a7",
+      "name": "Send Status Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1248,
+        432
+      ],
+      "webhookId": "cd98c02c-331c-4543-8a7e-0c1e32b6fd0c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "aasQIdPlN9R6Un2K",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Find Order and Build Reply": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Respond - Order Status",
+            "type": "main"
+          },
+          {
+            "node": "Order Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Orders": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Find Order and Build Reply",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Prepare Order Lookup": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Get Orders",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "VAPI Order Tool Call": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Prepare Order Lookup",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Order Found?": {
+      "main": [
+        [
+          {
+            "node": "Build Status Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Status Email": {
+      "main": [
+        [
+          {
+            "node": "Send Status Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "versionId": "b3cb141f-107c-421c-b988-13895d528fa3",
+  "meta": {
+    "instanceId": "e1bb8980eeab341649c06d601872ad408370b9b4e000d1bf1c1540df34b63dec"
+  },
+  "nodeGroups": [],
+  "id": "LyUNSPehr2iLtzqu",
+  "tags": []
+}
