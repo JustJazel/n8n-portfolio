@@ -1,0 +1,240 @@
+{
+  "name": "Bisaya-Tagalog Transcription + Study Notes",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Transcribe a Lecture/Video",
+        "formDescription": "Paste the Google Drive link to your video. You'll get a transcript, summary, keyword list, and line-by-line study notes.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Google Drive Link",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Your Name",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Subject / Class (optional, helps the glossary hint)",
+              "requiredField": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "form-trigger-1",
+      "name": "Submit Video Link",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [-1120, 0],
+      "webhookId": "bisaya-transcribe-form"
+    },
+    {
+      "parameters": {
+        "jsAsync": false,
+        "jsCode": "// Extract the Google Drive file ID from whatever link format was pasted\nconst link = $json['Google Drive Link'] || '';\nlet fileId = null;\n\nconst patterns = [\n  /\\/d\\/([a-zA-Z0-9_-]+)/,        // .../d/FILE_ID/view\n  /id=([a-zA-Z0-9_-]+)/,          // ...?id=FILE_ID\n  /\\/file\\/d\\/([a-zA-Z0-9_-]+)/   // .../file/d/FILE_ID\n];\n\nfor (const p of patterns) {\n  const match = link.match(p);\n  if (match) { fileId = match[1]; break; }\n}\n\nif (!fileId) {\n  throw new Error('Could not extract a Google Drive file ID from: ' + link);\n}\n\nreturn [{\n  json: {\n    fileId,\n    submitterName: $json['Your Name'] || 'Unknown',\n    subject: $json['Subject / Class (optional, helps the glossary hint)'] || ''\n  }\n}];"
+      },
+      "id": "code-extract-id",
+      "name": "Extract Drive File ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-880, 0]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.fileId }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "gdrive-download",
+      "name": "Download Video from Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [-640, 0],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GDRIVE_CRED_ID",
+          "name": "Google Drive account (personal)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/audio/transcriptions",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "parameterType": "formData",
+              "name": "model",
+              "value": "whisper-1"
+            },
+            {
+              "parameterType": "formData",
+              "name": "language",
+              "value": "tl"
+            },
+            {
+              "parameterType": "formData",
+              "name": "prompt",
+              "value": "Tagalog and Bisaya/Cebuano lecture with English code-switching. Common words: kay, unya, dayon, mao, wala, naa, buot, ingon, karon, gud, bitaw. Legal/law school terms: jurisdiction, plaintiff, defendant, respondent, petitioner, cause of action, jurisprudence, statute, ordinance, due process."
+            },
+            {
+              "parameterType": "formData",
+              "name": "response_format",
+              "value": "verbose_json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "whisper-transcribe",
+      "name": "Transcribe (Whisper)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-400, 0],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_OPENAI_CRED_ID",
+          "name": "OpenAI API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: \"claude-sonnet-5\",\n  max_tokens: 4000,\n  messages: [{\n    role: \"user\",\n    content: \"You are helping a Filipino law student study from a raw lecture transcript that mixes English, Tagalog, and Bisaya/Cebuano. Respond ONLY with valid JSON, no markdown fences, no preamble. Structure:\\n{\\n  \\\"summary\\\": \\\"3-5 sentence plain-language summary\\\",\\n  \\\"keywords\\\": [{\\\"term\\\": \\\"...\\\", \\\"definition\\\": \\\"short definition or context\\\"}],\\n  \\\"study_notes\\\": [{\\\"point\\\": \\\"one key idea or line from the lecture, in the student's own study-note form\\\", \\\"context\\\": \\\"brief context or why it matters\\\"}]\\n}\\n\\nTranscript:\\n\" + $json.text\n  }]\n}) }}"
+        ,
+        "options": {}
+      },
+      "id": "claude-summarize",
+      "name": "Summarize + Extract Keywords (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-160, 0],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_ANTHROPIC_CRED_ID",
+          "name": "Anthropic API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsAsync": false,
+        "jsCode": "// Claude's reply is in content[0].text — parse it as JSON\nconst raw = $json.content[0].text;\nconst cleaned = raw.replace(/```json|```/g, '').trim();\nlet parsed;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  throw new Error('Could not parse Claude output as JSON: ' + cleaned.slice(0, 300));\n}\nreturn [{ json: parsed }];"
+      },
+      "id": "code-parse-claude",
+      "name": "Parse Claude JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [80, 0]
+    },
+    {
+      "parameters": {
+        "jsAsync": false,
+        "jsCode": "// Build a single readable document body from all the pieces so far\nconst transcript = $('Transcribe (Whisper)').item.json.text;\nconst { summary, keywords, study_notes } = $json;\nconst meta = $('Extract Drive File ID').item.json;\n\nlet doc = `STUDY NOTES\\n`;\ndoc += `Submitted by: ${meta.submitterName}\\n`;\nif (meta.subject) doc += `Subject: ${meta.subject}\\n`;\ndoc += `\\n--- SUMMARY ---\\n${summary}\\n`;\ndoc += `\\n--- KEY TERMS ---\\n`;\nfor (const k of (keywords || [])) {\n  doc += `• ${k.term}: ${k.definition}\\n`;\n}\ndoc += `\\n--- LINE-BY-LINE STUDY NOTES ---\\n`;\nfor (const n of (study_notes || [])) {\n  doc += `- ${n.point}\\n  (${n.context})\\n`;\n}\ndoc += `\\n--- FULL TRANSCRIPT ---\\n${transcript}\\n`;\n\nreturn [{ json: { docTitle: `Notes - ${meta.subject || 'Lecture'} - ${meta.submitterName}`, docBody: doc } }];"
+      },
+      "id": "code-build-doc",
+      "name": "Build Final Document Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [320, 0]
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "create",
+        "title": "={{ $json.docTitle }}"
+      },
+      "id": "gdocs-create",
+      "name": "Create Google Doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [560, 0],
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GDOCS_CRED_ID",
+          "name": "Google Docs account (personal)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "update",
+        "documentURL": "={{ $json.id }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ $('Build Final Document Text').item.json.docBody }}"
+            }
+          ]
+        }
+      },
+      "id": "gdocs-insert",
+      "name": "Insert Notes into Doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [800, 0],
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GDOCS_CRED_ID",
+          "name": "Google Docs account (personal)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Submit Video Link": {
+      "main": [[{ "node": "Extract Drive File ID", "type": "main", "index": 0 }]]
+    },
+    "Extract Drive File ID": {
+      "main": [[{ "node": "Download Video from Drive", "type": "main", "index": 0 }]]
+    },
+    "Download Video from Drive": {
+      "main": [[{ "node": "Transcribe (Whisper)", "type": "main", "index": 0 }]]
+    },
+    "Transcribe (Whisper)": {
+      "main": [[{ "node": "Summarize + Extract Keywords (Claude)", "type": "main", "index": 0 }]]
+    },
+    "Summarize + Extract Keywords (Claude)": {
+      "main": [[{ "node": "Parse Claude JSON", "type": "main", "index": 0 }]]
+    },
+    "Parse Claude JSON": {
+      "main": [[{ "node": "Build Final Document Text", "type": "main", "index": 0 }]]
+    },
+    "Build Final Document Text": {
+      "main": [[{ "node": "Create Google Doc", "type": "main", "index": 0 }]]
+    },
+    "Create Google Doc": {
+      "main": [[{ "node": "Insert Notes into Doc", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}
